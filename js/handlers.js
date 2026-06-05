@@ -508,7 +508,7 @@ const Handlers = {
         try {
             if (sendToTelegram && typeof html2pdf !== 'undefined') {
                 const pdfBlob = await html2pdf().from(reportArea).set(opt).output('blob');
-                store.notifyTelegramDocument(pdfBlob, opt.filename, `📄 ใบแจ้งความผิด: ${user.fullname || user.username}`);
+                await store.notifyTelegramDocument(pdfBlob, opt.filename, `📄 ใบแจ้งความผิด: ${user.fullname || user.username}`);
             } else if (typeof html2pdf !== 'undefined') {
                 html2pdf().from(reportArea).set(opt).save();
             } else {

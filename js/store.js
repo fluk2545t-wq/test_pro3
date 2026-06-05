@@ -316,7 +316,7 @@ class Store {
                 `🔹 <b>ผู้ยืม:</b> ${this.getDisplayName(this.state.user)}\n` +
                 `🔹 <b>กำหนดคืน:</b> ${returnDate ? new Date(returnDate).toLocaleDateString('th-TH') : '-'}\n` +
                 `--------------------------`;
-            this.notifyTelegram(message, this.state.user.role);
+            await this.notifyTelegram(message, this.state.user.role);
 
             return true;
         }
@@ -357,7 +357,7 @@ class Store {
                     `🔹 <b>ผู้คืน:</b> ${this.getDisplayName(this.state.user)}\n` +
                     `🔹 <b>วันที่คืน:</b> ${new Date().toLocaleDateString('th-TH')}\n` +
                     `--------------------------`;
-                this.notifyTelegram(message, this.state.user.role);
+                await this.notifyTelegram(message, this.state.user.role);
 
                 return true;
             }
@@ -426,7 +426,7 @@ class Store {
                 `🔹 <b>ผู้จอง:</b> ${this.getDisplayName(this.state.user)}\n` +
                 `🔹 <b>หมายเหตุ:</b> ${note || '-'}\n` +
                 `--------------------------`;
-            this.notifyTelegram(message, this.state.user.role);
+            await this.notifyTelegram(message, this.state.user.role);
 
             return true;
         }
@@ -468,7 +468,7 @@ class Store {
                 `🔹 <b>เวลา:</b> ${booking.start_time || booking.startTime} - ${booking.end_time || booking.endTime} น.\n` +
                 `🔹 <b>ผู้ดำเนินการ:</b> ${this.getDisplayName(this.state.user)}\n` +
                 `--------------------------`;
-            this.notifyTelegram(message, this.state.user.role);
+            await this.notifyTelegram(message, this.state.user.role);
 
             return { success: true, isBeforeStart };
         }
@@ -557,7 +557,7 @@ class Store {
         if (changed) this.save();
     }
 
-    sendOverdueNotification(booking, diffMins) {
+    async sendOverdueNotification(booking, diffMins) {
         const typeLabel = booking.type === 'item' ? 'คืนพัสดุ' : 'คืนห้องเรียน';
         const itemLabel = booking.type === 'item' ? 'รายการ' : 'ห้อง';
         const itemName = booking.type === 'item' ? booking.itemName : booking.roomName;
@@ -575,10 +575,10 @@ class Store {
             `🔹 <b>สถานะ:</b> ยังไม่มีการคืน (${overdueText})\n` +
             `--------------------------`;
 
-        this.notifyTelegram(message, booking.userRole);
+        await this.notifyTelegram(message, booking.userRole);
     }
 
-    sendViolationNotification(booking) {
+    async sendViolationNotification(booking) {
         const typeLabel = booking.type === 'item' ? 'พัสดุ' : 'ห้องเรียน';
         const itemName = booking.type === 'item' ? booking.itemName : booking.roomName;
 
@@ -592,7 +592,7 @@ class Store {
             `--------------------------\n` +
             `📢 <i>ระบบกำลังดำเนินการส่ง "ใบแจ้งความผิด (PDF)" ไปยังกลุ่ม...</i>`;
 
-        this.notifyTelegram(message, booking.userRole);
+        await this.notifyTelegram(message, booking.userRole);
 
         // Trigger PDF generation if bridge exists
         if (window.onViolationDetected) {
@@ -689,7 +689,7 @@ class Store {
                 `🔹 <b>ผู้แจ้ง:</b> ${this.getDisplayName(this.state.user)}\n` +
                 `🔹 <b>วัน-เวลา:</b> ${new Date().toLocaleString('th-TH')}\n` +
                 `--------------------------`;
-            this.notifyTelegram(message, this.state.user.role);
+            await this.notifyTelegram(message, this.state.user.role);
             
             return true;
         }
@@ -748,7 +748,7 @@ class Store {
                 `🔹 <b>ผู้ส่งซ่อม:</b> ${this.getDisplayName(this.state.user)}\n` +
                 `🔹 <b>วัน-เวลา:</b> ${new Date().toLocaleString('th-TH')}\n` +
                 `--------------------------`;
-            this.notifyTelegram(message, this.state.user.role);
+            await this.notifyTelegram(message, this.state.user.role);
             
             return true;
         }
@@ -793,7 +793,7 @@ class Store {
                     `🔹 <b>สถานะ:</b> ซ่อมเสร็จแล้วและกลับเข้าสต็อก\n` +
                     `🔹 <b>ผู้ดำเนินการ:</b> ${this.getDisplayName(this.state.user)}\n` +
                     `--------------------------`;
-                this.notifyTelegram(message, this.state.user.role);
+                await this.notifyTelegram(message, this.state.user.role);
 
                 return true;
             }
@@ -825,6 +825,8 @@ class Store {
         }
 
         const url = `https://api.telegram.org/bot${config.botToken}/sendMessage`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3000); // 3-second timeout
 
         try {
             const response = await fetch(url, {
@@ -834,8 +836,10 @@ class Store {
                     chat_id: config.chatId,
                     text: message,
                     parse_mode: 'HTML'
-                })
+                }),
+                signal: controller.signal
             });
+            clearTimeout(timeoutId);
             if (!response.ok) {
                 const errorText = await response.text();
                 console.error('Telegram notification failed:', errorText);
@@ -843,6 +847,7 @@ class Store {
                 console.log('Telegram notification sent successfully to', role);
             }
         } catch (error) {
+            clearTimeout(timeoutId);
             console.error('Error sending Telegram notification:', error);
         }
     }
@@ -868,11 +873,16 @@ class Store {
         formData.append('document', blob, filename);
         if (caption) formData.append('caption', caption);
 
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000); // 6-second timeout
+
         try {
             const response = await fetch(url, {
                 method: 'POST',
-                body: formData
+                body: formData,
+                signal: controller.signal
             });
+            clearTimeout(timeoutId);
             if (!response.ok) {
                 const errorText = await response.text();
                 console.error('Telegram document sending failed:', errorText);
@@ -880,6 +890,7 @@ class Store {
                 console.log('Telegram document sent successfully to', role);
             }
         } catch (error) {
+            clearTimeout(timeoutId);
             console.error('Error sending Telegram document:', error);
         }
     }
